@@ -15,6 +15,8 @@
 - Sharing: **Analytics Hub**.
 - Editions (Standard / Enterprise / Enterprise Plus) + reservations for capacity governance.
 
+**Deep dive:** [bigquery-views.md](bigquery-views.md) — logical vs MV, authorized views/datasets, limits, exam pickers.
+
 **Exam sections:** Store (3), Analysis (4), Design (1), Maintain (5)
 
 ## Mental model
@@ -42,7 +44,9 @@ Serverless analytical warehouse. Cost ≈ **bytes scanned** (+ slots if reserved
 ### Security / sharing
 
 - Restrict columns → **authorized views** (and/or policy tags), not broad `dataViewer` on the base dataset alone
+- Many curated views → **authorized dataset** (same region); ACL budget **2,500** authorized resources
 - Analytics Hub for cross-org sharing
+- Details: [bigquery-views.md](bigquery-views.md)
 
 ### Export / transfer (don’t confuse)
 
@@ -71,7 +75,9 @@ Serverless analytical warehouse. Cost ≈ **bytes scanned** (+ slots if reserved
 - [External tables](https://cloud.google.com/bigquery/docs/external-tables)
 - [Exporting table data](https://cloud.google.com/bigquery/docs/exporting-data)
 - [Authorized views](https://cloud.google.com/bigquery/docs/authorized-views)
+- [Logical vs materialized views](https://cloud.google.com/bigquery/docs/logical-materialized-view-overview)
 - [Query cache](https://cloud.google.com/bigquery/docs/cached-results)
 - [Best practices — cost](https://cloud.google.com/bigquery/docs/best-practices-costs)
+- Deep dive notes: [bigquery-views.md](bigquery-views.md)
 
 ## My notes
