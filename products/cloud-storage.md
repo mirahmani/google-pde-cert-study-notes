@@ -269,3 +269,81 @@ Worked pattern for Q8-style items:
 - [Storage Transfer Service](https://cloud.google.com/storage-transfer/docs)
 
 ## My notes
+
+### Object lifecycle, in plain language
+
+Object lifecycle is a set of **automatic house rules** you attach to a Cloud Storage bucket. You write the rules once. After that, Google checks the objects on a schedule and does the action for you. You do not delete or move each file by hand.
+
+Every rule has two parts:
+
+1. **When** — a condition, such as “this object is 30 days old.”
+2. **What** — an action, such as “move it to colder storage” or “delete it.”
+
+If the object matches every condition in the rule, Cloud Storage performs that one action.
+
+A simple rule in everyday language:
+
+> After 30 days, move this object to Nearline. After 365 days, delete it.
+
+That is lifecycle. Age is counted from when the upload finished.
+
+**Why people use it**
+
+New files often need to be cheap and fast to read, so they start in Standard. After a few weeks nobody opens them, but you still have to keep them. Lifecycle **downgrades** those files to Nearline, Coldline, or Archive so the monthly bill drops. Later, when the keep period ends, lifecycle **deletes** them so you stop paying.
+
+You can also use it with versioning: “keep only the 3 newest copies of each file.”
+
+**A concrete story**
+
+A shop uploads daily sales files.
+
+- Day 0: file lands in Standard. Analysts query it this week.
+- Day 30: almost nobody opens it. A rule says “if age is 30 days, change class to Nearline.”
+- Day 90: another rule says “if age is 90 days, change class to Coldline.”
+- Day 2555: a rule says “if age is 2555 days, delete.”
+
+The files sit there. The bucket applies the rules. Staff do not run a cleanup job.
+
+**Two actions you will see on the exam**
+
+**SetStorageClass** means “change the storage class.” Example: Standard → Archive. The file stays. Only the class changes.
+
+**Delete** means “remove the object.” If versioning is on, deleting the live copy first turns it into an old version. A later rule can delete that old version.
+
+There is a third action, aborting unfinished multipart uploads. The exam cares more about the first two.
+
+**Conditions besides age**
+
+Age is the common one. Other useful conditions:
+
+- **matchesPrefix**: only files whose name starts with `logs/`
+- **matchesStorageClass**: only files that are currently Standard
+- **isLive: false**: only old versions, used when versioning is on
+
+A rule fires only when **all** of its conditions are true. “Age 30 **and** prefix `logs/`” means a 30-day file named `sales.csv` is left alone.
+
+**If two rules both match**
+
+Cloud Storage does **one** thing.
+
+- Delete beats a class change. If one rule says delete and another says move to Nearline, the object is deleted.
+- If two rules both want to change class, the **cheapest storage class wins**. Nearline at 30 days and Coldline at 30 days, same condition → the object goes to **Coldline**. Order in the config does not matter. The save does not fail.
+
+**What lifecycle does not do**
+
+Lifecycle does **not** replace a retention policy.
+
+- Retention says: “you are not allowed to delete this for 7 years.”
+- Lifecycle Delete says: “please delete this after 7 years.”
+
+If both exist, Delete waits until the retention period is over, then deletes.
+
+Lifecycle also does **not** run the instant the condition becomes true. A config change can take up to 24 hours. Large buckets can take longer. Treat it as “soon, automatically,” not “at 00:00:00 on day 30.”
+
+**How this showed up in the practice items**
+
+- Yearly-audit archive: lifecycle Delete after 7 years, plus a retention policy so nobody can delete early.
+- Autoclass bucket: you cannot also add a lifecycle rule that changes storage class. Autoclass already owns class changes.
+- Two class-change rules at day 30: Coldline wins because it has the lower at-rest price.
+
+The short version: **lifecycle is the bucket’s automatic “later, make this cheaper or throw it away” schedule.**
