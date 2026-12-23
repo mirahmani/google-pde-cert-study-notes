@@ -1,13 +1,17 @@
-# Section 4 — Preparing and using data for analysis (~15%)
+# Section 4: Preparing and using data for analysis (~15%)
 
-## Tonight skim — high-yield (2026)
+## In plain English
 
-High yield: BI Engine & materialized views; DLP/masking; authorized views; **BQML**; **embeddings/RAG**; **Analytics Hub**.
+The data is stored. Now people want to **use** it: in dashboards, in AI models, or in another team or company.
 
-## Subsections
+## What is inside
 
-| File | Topic |
+| File | The simple question it answers |
 |------|--------|
-| [4.1-visualization.md](4.1-visualization.md) | BI tools, BI Engine, materialized views, query perf, DLP/IAM |
-| [4.2-ai-and-ml.md](4.2-ai-and-ml.md) | Features, BigQuery ML, embeddings/RAG |
-| [4.3-sharing-data.md](4.3-sharing-data.md) | Sharing rules, Analytics Hub, publish datasets/reports |
+| [4.1 Visualization](4.1-visualization.md) | How do we make dashboards fast and safe? |
+| [4.2 AI and ML](4.2-ai-and-ml.md) | How do we prepare data for models? |
+| [4.3 Sharing data](4.3-sharing-data.md) | How do we share without losing control? |
+
+## Quick recap
+
+Fast dashboards → materialized views, BI Engine. Models with SQL → BigQuery ML. AI over documents → embeddings and RAG. Share with other companies → Analytics Hub.

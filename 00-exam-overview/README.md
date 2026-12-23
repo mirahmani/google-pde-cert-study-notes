@@ -1,25 +1,14 @@
 # Exam overview
 
-## Tonight skim — high-yield (2026)
+## In plain English
 
-**Format:** 2 hours, ~40–50 questions (mostly single-select; a few multi-select).
+The exam checks whether you can **choose the right Google Cloud tool for a situation**. You do not write code. You read a short story about a company and pick the best answer.
 
-**What shows up a lot (recent exam reports + current guide):**
-- **BigQuery + Dataflow + Dataproc** dominate (>half of questions in many sittings)
-- **Governance:** Dataplex, lake+warehouse visibility, PII / column+row security
-- **Dataform**, **BigLake**, **Analytics Hub**, **Datastream** (newer guide items)
-- **Storage pickers:** BigQuery vs Bigtable vs Spanner vs Cloud SQL vs AlloyDB vs GCS vs Memorystore
-- Classic stack: **Pub/Sub → Dataflow → BigQuery**
+- **Time:** 2 hours
+- **Questions:** 40 to 50. Most have one correct answer, some have several
+- **New to the words?** Start with the [glossary](glossary.md)
 
-**De-emphasize vs older mocks:** deep neural-net trivia, AI Platform scaling tiers, CLI memorization, GKE-as-default for ML serving.
-
-**Answer style tip:** two options often share a product — discard the other two, then pick the finer distinction (auth scope, consistency, cost model, batch vs stream).
-
-## Role (from the guide)
-
-A Professional Data Engineer designs and builds data infrastructure: collect → transform → store → deliver. Focus areas: performance, security, governance, processing/enrichment, and operating complex workloads.
-
-## Domains & weights
+## The five sections
 
 | # | Section | Weight | Folder |
 |---|---------|--------|--------|
@@ -29,11 +18,47 @@ A Professional Data Engineer designs and builds data infrastructure: collect →
 | 4 | Preparing and using data for analysis | ~15% | [`04-...`](../04-preparing-and-using-data/) |
 | 5 | Maintaining and automating data workloads | ~18% | [`05-...`](../05-maintaining-and-automating/) |
 
-## Study strategy
+## Product names changed in 2026
 
-- Prefer **official docs + architecture patterns** over memorizing outdated quiz banks.
-- Treat older mock ML items (classic AI Platform scaling tiers, deep neural-net trivia) carefully — current guide stresses **preparing data for AI/ML** (BigQuery ML, embeddings/RAG) more than classic ML theory.
-- Map every wrong answer to: **exam section + product file**.
+Google renamed several products. The v4.2 exam guide still uses the **old** names, but Google's certification page has said the exam will be updated for the new branding. **Learn both**, and check the official guide shortly before your exam.
+
+These notes use the old name first.
+
+| Name in the v4.2 exam guide or older questions | New name |
+|---|---|
+| Dataproc | Managed Service for Apache Spark |
+| Cloud Composer | Managed Service for Apache Airflow |
+| Dataplex, Dataplex Catalog | Knowledge Catalog |
+| BigLake | Lakehouse for Apache Iceberg |
+| Analytics Hub | BigQuery sharing |
+| Looker Studio | Data Studio |
+| Vertex AI | Gemini Enterprise Agent Platform |
+| Cloud DLP | Sensitive Data Protection |
+
+**Gone:** Pub/Sub Lite was scheduled to shut down on March 18, 2026.
+
+## What to study most
+
+- **BigQuery, Dataflow and Dataproc** come up a lot in exam reports
+- **Choosing storage:** BigQuery, Bigtable, Spanner, Cloud SQL, AlloyDB, Cloud Storage, Memorystore
+- **Governance:** Dataplex, personal data, column and row security
+- **Newer topics:** Dataform, BigLake, Analytics Hub, Datastream
+- **The classic path:** Pub/Sub → Dataflow → BigQuery
+
+**Less important than in older mocks:** deep neural network theory, AI Platform machine tiers, memorizing commands, GKE for serving models.
+
+## How to answer a question
+
+1. Find the **limits** in the story: cost, speed, region, "no code changes", "least management".
+2. Remove the answers that break a limit. Often two are left.
+3. Compare those two on one detail, such as batch or streaming, or how you pay.
+4. If both work, prefer the **simpler, more managed** one.
+
+## How to study
+
+- Trust the official docs more than old question banks.
+- For each wrong answer, write down **why** it was wrong, and which section and product it belongs to.
+- For AI, focus on **preparing data** (BigQuery ML, embeddings, RAG), not on theory.
 
 ## Official references
 

@@ -1,18 +1,15 @@
-# Product deep dives
+# Product notes
 
-## Tonight skim — high-yield (2026)
+These notes explain one product at a time. Use them when a practice question is about one product.
 
-Skim in this order tonight: **Bigtable → BigQuery → Dataflow → Pub/Sub → Dataproc → GCS**.  
-Then Dataplex/BigLake notes inside section 03 if time.
+New to the words? Start with the [glossary](../00-exam-overview/glossary.md).
 
-Cross-cutting notes for services that appear in multiple exam sections. Start here when a mock question is product-heavy.
-
-| Priority | File | Why |
+| Order | File | What it is, in one line |
 |----------|------|-----|
-| 1 | [bigtable.md](bigtable.md) | Most wrong answers across both mocks |
-| 2 | [bigquery.md](bigquery.md) | Cost, external tables, access, export |
-| 2b | [bigquery-views.md](bigquery-views.md) | Logical vs MV, authorized views/datasets, limits |
-| 3 | [pubsub.md](pubsub.md) | Ingest patterns, subscriptions |
-| 4 | [dataflow-beam.md](dataflow-beam.md) | Streaming transforms |
-| 5 | [dataproc.md](dataproc.md) | Spark/Hadoop migrations |
-| 6 | [cloud-storage.md](cloud-storage.md) | Lake + Transfer Appliance |
+| 1 | [bigtable.md](bigtable.md) | Very fast lookup by key. Most wrong answers in both mocks |
+| 2 | [bigquery.md](bigquery.md) | The data warehouse: cost, speed, access |
+| 2b | [bigquery-views.md](bigquery-views.md) | Views, and sharing without showing the raw table |
+| 3 | [pubsub.md](pubsub.md) | The post office for data |
+| 4 | [dataflow-beam.md](dataflow-beam.md) | The factory line that cleans data |
+| 5 | [dataproc.md](dataproc.md) | Runs existing Spark and Hadoop jobs |
+| 6 | [cloud-storage.md](cloud-storage.md) | Files, cost classes and protection |

@@ -1,50 +1,66 @@
 # Cloud Bigtable
 
-## Tonight skim — high-yield (2026)
-
-- **Row key design is the exam:** put high-cardinality / distributing prefix first (`device_id#timestamp`), **never** `timestamp#...` alone (hotspot).
-- Reverse timestamps / hash prefixes / reverse domain names = anti-hotspot patterns.
-- Multi-cluster = **eventual consistency**; strong consistency → **app profile, single-cluster routing**.
-- Many tiny columns/cells in one row → **pack into fewer cells**; huge rows hurt.
-- ~**70% storage/node** → add nodes; scaling nodes = **no downtime**; wait ~20 min after scale for stable perf.
-- HDD→SSD: export → GCS → new SSD instance (can’t just “flip” disk type in place in classic scenarios).
-- Node failure: **data not lost**.
-- Key Visualizer for hotspot diagnosis.
-- Vs Spanner: need SQL/relational strong global tx → Spanner; key-value wide-column mega-scale → Bigtable.
-
 **Exam sections:** Store (3), Design reliability (1.2), Maintain (5)
 
-## When to choose Bigtable
+## In plain English
 
-- Massive scale, wide-column, low-latency reads/writes
-- Time series / IoT / ad events / operational analytics by key
-- **Not** for multi-row SQL joins/ad-hoc BI → use BigQuery
-- **Not** for strong global relational transactions → Spanner
+Bigtable is a huge, very fast phone book. If you know the name (the **row key**), you find the entry in milliseconds, even with billions of entries. But it is bad at questions like "how many people live on this street?"
 
-## Consistency & replication
+**Good for:** sensor data, time series, ad events, anything read by key at very high speed.
 
-- Multi-cluster replication → **eventually consistent** by default.
-- Need strong consistency → **app profile with single-cluster routing** (pick a primary cluster).
+**Not good for:**
 
-## Schema & performance (high-yield)
+- Reports and joins with SQL → **BigQuery**
+- Transactions across many rows, worldwide → **Spanner**
 
-| Problem | Fix / cause |
-|---------|-------------|
-| Hotspotting | Bad row keys: sequential IDs, plain timestamps, non-reversed domain names |
-| Better keys | Reverse timestamps, hash/salt prefixes, reverse domain names |
-| Too many cells/columns per row | Combine small metrics into **fewer cells** (e.g. delimited / packed values) |
-| Huge rows | Redesign; large rows hurt |
-| HDD vs SSD | SSD for serving latency; HDD for cold/throughput-oriented archival-ish use |
-| Switch HDD → SSD | Export (e.g. Avro) → GCS → load into **new SSD instance** |
-| Storage ~70% per node | **Add nodes** (nodes process storage even though data lives on Colossus) |
-| Scale nodes | Edit instance, change node count — **no downtime**; data redistributes |
-| Slow after scale | Allow ~20 minutes for rebalancing to settle |
-| Node failure | **Data not lost** |
-| Bad perf tests | Don’t test with tiny data (<~300 GB) briefly; use realistic load |
+## The row key matters most
 
-## Development vs production
+Bigtable stores rows **sorted by row key**, and splits them between machines called **nodes**. Rows with similar keys sit on the same node.
 
-- Development instances are not for production performance expectations.
+A **hotspot** happens when most traffic goes to one node. Imagine a supermarket where every customer stands in the same queue while the other cashiers have nothing to do.
+
+| Row key | Result |
+|---|---|
+| `timestamp` first | **Bad.** All new data goes to the same node |
+| 1, 2, 3, 4… | **Bad.** Same reason |
+| `device_id#timestamp` | **Good.** Many devices, so the work is spread |
+| `com.google.maps` (reversed domain) | **Good.** Keeps one company's pages together |
+
+**Rule:** start with something that has many different values, such as a device or user ID. Put the time after it.
+
+### Two ideas that are often misunderstood
+
+- **Reversed timestamp:** use it when you want the **newest rows first**, such as `device_id#reversed_timestamp`. It does **not** prevent hotspots, and it should not be at the start of the key.
+- **Hashed keys:** Google recommends **against** them. A hash spreads the data, but you lose the useful sorting, and problems become harder to investigate. Older practice questions may still show a hash or "salt" as a fix. Prefer a better real key if it is offered.
+
+To see hotspots, use **Key Visualizer**.
+
+## More than one cluster
+
+With several clusters, copies can differ for a moment (**eventually consistent**). If you must always read the latest write, use an **app profile with single-cluster routing**.
+
+## Common problems
+
+| Problem | What to do |
+|---|---|
+| Too many small cells in one row | Combine small values into fewer cells |
+| Very large rows | Change the design |
+| Storage near **70%** of the limit | Add nodes. Stay below **60%** if speed is critical |
+| Need more power | Change the number of nodes. **No downtime** |
+| Still slow right after adding nodes | Wait about **20 minutes** while data is redistributed |
+| A node fails | **No data is lost.** Data is stored separately from the nodes |
+| Need SSD but you have HDD | You cannot switch. Export → Cloud Storage → new SSD instance |
+| Test results look bad | Test with enough data (about 300 GB or more) and for long enough |
+
+**SSD or HDD?** SSD for fast apps, which is the usual answer. HDD only for very large data that is rarely read.
+
+**Autoscaling** can add and remove nodes automatically.
+
+Older mocks mention "development instances". They are not for measuring production speed.
+
+## Quick recap
+
+Fast lookup by key. Never start with a timestamp. `device_id#timestamp`. 70% storage → add nodes. Latest read needed → single-cluster routing.
 
 ## Checklist from your mocks
 

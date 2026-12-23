@@ -6,7 +6,7 @@ Personal study notes aligned to the official [Professional Data Engineer exam gu
 
 ```
 google-pde-cert-study-notes/
-├── 00-exam-overview/                 # Domains, weights, study strategy
+├── 00-exam-overview/                 # Exam format, name changes, glossary
 ├── 01-designing-data-processing-systems/   (~22%)
 ├── 02-ingesting-and-processing-data/       (~25%)  ← largest section
 ├── 03-storing-the-data/                    (~20%)
@@ -15,7 +15,7 @@ google-pde-cert-study-notes/
 └── products/                         # Cross-cutting service deep dives
 ```
 
-- **`01`–`05`** mirror the exam guide sections. Each folder has a `README.md` (section map) plus one markdown file per subsection. Fill these as you study.
+- **`01`–`05`** mirror the exam guide sections. Each folder has a `README.md` (section map) plus one markdown file per subsection.
 - **`products/`** holds deeper notes for services that show up across multiple sections (Bigtable, BigQuery, Pub/Sub, Dataflow, etc.). Use these when a mock question is product-specific.
 
 ## Suggested study order (based on mock wrong answers)
@@ -33,15 +33,22 @@ google-pde-cert-study-notes/
 - Wrong answers from `Mock Test - Cloud Guru.pdf` and `WL - MockTest1.pdf`
 - Google Cloud documentation links in each note
 
-## Tonight skim — high-yield (2026)
-
-Every note file now has a **Tonight skim — high-yield (2026)** section near the top — start there.
-
-**90-minute path:** `products/bigtable` → `products/bigquery` → `products/dataflow-beam` → `products/pubsub` → `03/.../3.1` + `3.4` (Dataplex/BigLake) → `01/.../1.1` (security) → `02/.../2.2` (streaming) → `04/.../4.2` (BQML/RAG).
-
 ## How to use these notes
 
-1. Skim the subsection file (concepts + “exam traps”).
-2. Read the linked official docs.
-3. Add your own examples, diagrams, and “why wrong” notes under **My notes**.
-4. After each mock, append missed questions to the relevant file.
+Every topic file has the same shape:
+
+1. **In plain English:** the idea, with an everyday example. Start here.
+2. **The main part:** tables that help you choose.
+3. **Exam traps or cues:** what questions try to confuse.
+4. **Quick recap:** a few lines for the night before the exam.
+5. **Checklist, References, My notes.**
+
+New to a word? Look in the [glossary](00-exam-overview/glossary.md). Product name looks different in the docs? See the [2026 name changes](00-exam-overview/README.md#product-names-changed-in-2026).
+
+After each mock test, add the questions you missed under **My notes**, with the reason.
+
+## Only 90 minutes?
+
+Read only **In plain English** and **Quick recap** in this order:
+
+`products/bigtable` → `products/bigquery` → `products/dataflow-beam` → `products/pubsub` → `3.1` + `3.4` → `1.1` → `2.2` → `4.2` → `5.3`

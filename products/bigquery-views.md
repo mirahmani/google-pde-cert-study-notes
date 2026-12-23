@@ -1,282 +1,165 @@
-# BigQuery views (deep dive)
+# BigQuery views
 
-Exam-heavy topic across **Design (1.1 security)**, **Analysis (4.1 BI / 4.3 sharing)**, and **Maintain (5.1 cost)**. Questions are usually picker problems: *logical vs materialized*, *authorized view vs authorized dataset vs policy tags*, *same-region*, *revoke raw `dataViewer`*.
+Appears in security (1.1), dashboards (4.1), sharing (4.3) and cost (5.1).
 
-## Tonight skim — high-yield (2026)
+## In plain English
 
-**Two storage mechanics + one sharing pattern:**
+A **view** is a saved question. You give it a name and use it like a table.
 
-| Kind | What it is | Exam “when” |
-|------|------------|-------------|
-| **Logical (standard) view** | Virtual SQL; re-runs every query; no extra storage | Abstract joins, security subset, flexible SQL |
-| **Materialized view (MV)** | Stores precomputed results; auto-refresh; smart tuning | Repeated dashboard aggregates / cost+latency |
-| **Authorized view / authorized MV** | Sharing pattern on either view type | Share subset **without** raw table IAM |
-| **Authorized dataset** | Authorize *all current+future views* in a dataset | Many curated views / multi-tenant; avoid 2,500 ACL spam |
+| Type | Like | In short |
+|---|---|---|
+| **Logical view** | A recipe | Cooked fresh each time. Nothing is stored |
+| **Materialized view (MV)** | A meal prepared in advance | Stored and kept updated. Faster and often cheaper |
+| **Authorized view** | A shop window | Lets people see part of the data without entering the stock room |
+| **Authorized dataset** | A whole street of shop windows | The same idea for many views at once |
 
-**Must-know traps:**
-1. Grant analysts **`dataViewer` on the view dataset**, **not** on the raw source — or they bypass the view.
-2. Source dataset + view dataset must be **same region** for authorized views.
-3. Slow BI → **materialized views** and/or **BI Engine** (not “grant more slots” as first answer).
-4. Many partner views → **authorized dataset**, not one-by-one authorized views.
-5. MV ≠ free: storage + refresh compute; **Standard edition cannot create/refresh** MVs (query existing only).
-6. Don’t confuse with **Analytics Hub** (cross-org listings) or **row/column policy tags** (table-level ACL).
+The first two are about **how the result is made**. The last two are about **who may see it**. You can combine them: a materialized view can also be an authorized view.
 
----
+## 1. Logical view
 
-## 1. Mental model — three axes
+- Stores only the SQL. It runs again at every query.
+- Always shows current data.
+- You pay for the data it scans **each time**. A short `SELECT * FROM my_view` can still be expensive if the view reads big tables.
 
-Think of every exam question as picking on **one axis**:
+**Pick it for:** hiding complex SQL, giving a clean version of data, or queries that do not run often.
 
-```
-Axis A — Persistence:   logical (virtual)  vs  materialized (stored)
-Axis B — Authorization: ordinary IAM       vs  authorized view/dataset
-Axis C — Scope:         one view           vs  whole view dataset
-```
+## 2. Materialized view
 
-Authorized ≠ a third view engine. It is **who may read the base tables**: the *view* (or *view dataset*) is granted access; the *user* is not.
+- BigQuery stores the result and refreshes it automatically when the source table changes.
+- **Smart tuning:** BigQuery can use the MV even if your query asks the original table.
+- You pay for storage and for refreshing. It is worth it when many people ask for the same totals.
 
-```
-[raw_dataset]  ←authorize←  [view in shared_views_dataset]
-                                   ↑
-                         dataViewer to analysts
-                         (NO dataViewer on raw_dataset)
-```
+**Pick it for:** dashboards that repeat the same sums and counts.
 
----
+### Two kinds of materialized view
 
-## 2. Logical (standard) views
+| | Incremental (normal) | Non-incremental |
+|---|---|---|
+| Refresh | Only the changes | Everything again |
+| SQL allowed | Limited | Almost everything |
+| Smart tuning | Yes, for most queries | No |
+| How fresh | Always current | Can be old, up to the limit you set (`max_staleness`, 30 minutes to 3 days) |
 
-### What they are
+**Edition trap:** the **Standard** edition cannot create or refresh MVs. It can only query existing ones. On-demand, Enterprise and Enterprise Plus can.
 
-- Default BigQuery view type.
-- Defined by a SQL query; **stores no data**.
-- Engine **expands** the view into the underlying query every time.
-- Results always reflect current base tables.
-
-### Optimized for (exam language)
-
-- Security / logical abstraction
-- Reusable complex joins & calculations
-- BI / Analytics Hub *sources* when you need a curated shape without materializing
-
-### Strengths
-
-- No storage or refresh cost
-- Full GoogleSQL flexibility (window funcs, UDFs, all join types)
-- Always fresh
-
-### Limitations (official)
-
-| Limit | Detail |
-|-------|--------|
-| Read-only | No INSERT/UPDATE/DELETE through the view |
-| Re-executes every query | Cost = bytes scanned in referenced tables/fields |
-| Nesting | Create up to **16** nested levels; **query** limited to **15** |
-| View SQL length | Defining GoogleSQL query ≤ **256K** characters |
-| No query parameters in view body | Can’t parameterize the view definition itself |
-| No temp UDFs / temp tables in definition | |
-| No wildcard-table query referencing a view | |
-| Schema snapshot | Reported schema stored at create time; underlying column adds/drops don’t auto-update the *reported* schema (queries still return accurate data) |
-| SQL dialect mix | GoogleSQL query can’t reference a legacy-SQL-defined view |
-| TableDataList API | Can’t use `TableDataList` to read a view |
-| Qualified refs | References inside the view must be dataset-qualified |
-
-### Pricing reminder
-
-Billed like a normal query: **total data in all fields referenced** (directly or via nested views). A “cheap-looking” `SELECT * FROM expensive_view` still scans what the view expands to.
-
----
-
-## 3. Materialized views
-
-### What they are
-
-Precomputed views that **periodically store** query results. BigQuery:
-
-- **Auto-refreshes** when base tables change
-- Can **merge deltas** so incremental MVs stay fresh at query time
-- May **smart-tune** (rewrite) base-table queries to use the MV
-
-### Two MV subtypes
-
-| | **Incremental MV** (default) | **Non-incremental MV** (`allow_non_incremental_definition = true`) |
-|--|------------------------------|---------------------------------------------------------------------|
-| SQL support | Restricted subset | Most GoogleSQL |
-| Refresh | Incremental deltas | Full query each refresh |
-| Smart tuning | Yes (most queries) | No |
-| Always-fresh results | Yes (merge with base deltas) | No — bounded by `max_staleness` |
-| Use when | Repeated aggregates / filters / inner joins | Window funcs, complex joins that incremental can’t express |
-
-`max_staleness` (when used): **30 minutes – 3 days**.
-
-### Optimized for (exam language)
-
-- Dashboard acceleration (Looker / Looker Studio repeated aggregates)
-- Cost control on repetitive large scans
-- Near-real-time analytics on high-velocity streams (with incremental MVs)
-
-### Key limitations (high-yield)
-
-**SQL / lifecycle**
-- GoogleSQL only
-- Restricted aggregation set for incremental MVs
-- Incremental: no window functions; limited joins (historically INNER; LEFT OUTER / UNION ALL have extra caveats; no RIGHT/FULL OUTER; no self-joins)
-- Aggregates must be *outputs* — can’t filter/join on an aggregate expression inside the MV
-- **Cannot alter** the MV query after create → drop/recreate
-- No DML / COPY / EXPORT / LOAD directly on MV data
-- No system variables; no per-column descriptions on MV columns
-
-**Base tables / nesting**
-- **Cannot nest** MV over another MV
-- Cannot use `INFORMATION_SCHEMA` as base
-- Cannot use ordinary **external tables**, **wildcard tables**, or **snapshots** (BigLake metadata-cache tables are the main external exception; logical-view bases are limited / preview)
-- Delete base table without deleting MV → MV queries/refreshes fail; recreate base **and** recreate MV
-
-**Quotas**
-- ≤ **100** MVs per base table (same project)
-- ≤ **500** MVs per base table (org-wide)
-- Refresh job time limit: **12 hours**
-
-**Editions / pricing (exam trap)**
-
-| Pricing / edition | Create + refresh MV | Smart tuning |
-|-------------------|---------------------|--------------|
-| On-demand | Yes | Yes |
-| **Standard** | **No** (query existing only) | **No** |
-| Enterprise / Enterprise Plus | Yes | Yes |
-
-Costs: **query** + **refresh compute** + **storage**. Prefer MV when query savings >> refresh+storage.
-
-### MV vs logical vs scheduled query (picker)
+### Which one for speed?
 
 | Need | Pick |
-|------|------|
-| Abstract / secure / flexible SQL, infrequent | Logical view |
-| Same aggregate hit constantly; want smart tuning | Incremental MV |
-| Complex SQL OK with bounded staleness | Non-incremental MV **or** scheduled query → table |
-| Just prune scans by date/key | Partition + cluster the **base table** |
+|---|---|
+| Flexible SQL, not often used | Logical view |
+| The same totals again and again | Incremental MV |
+| Complicated SQL, slightly old data is fine | Non-incremental MV, or a scheduled query that writes a table |
+| Queries only need some dates | Partition and cluster the table. No view needed |
 
-Often combine: **incremental MV for raw aggregates** → **logical view on top** for ratios / window math.
+A good combination: an MV for the totals, and a logical view on top for the final calculations.
 
----
+## 3. Authorized view
 
-## 4. Authorized views & authorized materialized views
+**Problem:** analysts need sales numbers but must not see customer emails.
 
-### What they are
+**Solution:**
 
-A **sharing / least-privilege pattern**, not a separate engine:
-
-1. Put the view in a **separate dataset** from the raw tables (best practice).
-2. Authorize the **view** (or its dataset — see §5) on the **source dataset**.
-3. Grant users `roles/bigquery.dataViewer` on the **view dataset**.
-4. Grant users `roles/bigquery.jobUser` (or `user`) on the **project where the query runs**.
-5. **Do not** grant them `dataViewer` on the raw source dataset.
-
-Works for both logical views and MVs → “authorized materialized view” when the object is an MV.
-
-### Classic exam setup (memorize steps)
-
-1. Source dataset with sensitive tables  
-2. New dataset for curated views (same region)  
-3. Create view that projects/filters columns (exclude PII)  
-4. Authorize view → source dataset  
-5. Share **view dataset** with analysts  
-6. Confirm analysts **cannot** browse/query raw tables  
-
-### Limitations
-
-- Source dataset and authorized-view dataset must be in the **same regional location**
-- Deleted authorized views can linger up to **~24h** in ACL lists and still count toward the **2,500 authorized resources** limit
-- Can’t create authorized view on a **secondary replica** (dataset replication)
-
-### Authorized view vs row/column security vs separate tables
-
-Official framing (approximate exam mapping):
-
-| Method | Flexibility | Notes |
-|--------|-------------|-------|
-| **Authorized view** | High + good performance | Best for curated SQL products / column subsetting via SELECT |
-| **Row-level access policies** | Flexible + secure | Filter rows by principal; pair with views when needed |
-| **Column policy tags** | Column ACL / masking | Taxonomy + IAM on tags |
-| **Separate sensitive table** | Most secure, least flexible | Isolates PII; no “row count leakage” of sensitive table |
-
-Exam: “analysts need a subset of columns, no raw access” → **authorized view** (or policy tags). “Grant `dataViewer` on whole dataset” is the wrong distractor.
-
-### IAM checklist (consumers)
-
-| Grant | Where |
-|-------|--------|
-| `bigquery.dataViewer` | Dataset **containing the view** |
-| `bigquery.jobUser` | Project that **runs** the query (billing/execution project) |
-| Nothing | Raw source dataset |
-
-Cross-project query: Job User on **execution** project; Data Viewer on **view** dataset — not necessarily Job User on the view’s host project.
-
----
-
-## 5. Authorized datasets
-
-### What they are
-
-Authorize an entire **view dataset** so **all current and future views** in it can read a **shared (source) dataset** — without authorizing each view.
-
-- **Authorized dataset** = dataset of views that receives access  
-- **Shared dataset** = source data that grants that access  
-
-### When the exam wants this
-
-- Dozens of curated views / partner feed / data-mesh publisher  
-- Minimize admin overhead of per-view authorization  
-- Approaching **2,500 authorized resources** ACL ceiling → group into authorized datasets  
-
-### Limits / caveats
-
-- Same **2,500** authorized-resources ACL budget (views + datasets + functions)
-- Prefer **same region** as source (cross-region auth exists but cross-region query isn’t supported)
-- All **future** views in that dataset inherit access — trust who can create/update views there
-- If you need stricter control over SQL changes (update requires source ACL permission), prefer **individual authorized views**
-
-### Exam answer shape (partner / PII)
-
-> Create `partner_views` in the **same region** as `source_sales` → authorize `partner_views` on `source_sales` → grant partners `dataViewer` on `partner_views` + job permission on their project → **no** `dataViewer` on `source_sales`.
-
----
-
-## 6. Decision tree (exam speed)
+1. Keep the raw table in dataset `raw_sales`.
+2. Create a second dataset, `shared_views`, in the **same region**.
+3. Create a view there without the email column.
+4. On `raw_sales`, **authorize the view**.
+5. Give analysts `dataViewer` on `shared_views`.
+6. Give analysts `jobUser` on the project where they run queries.
+7. Check that they have **no** access to `raw_sales`.
 
 ```
-Share / restrict access?
-  ├─ Cross-org marketplace listing → Analytics Hub
-  ├─ Many curated views, low admin → Authorized DATASET
-  ├─ One/few curated SQL products → Authorized VIEW (or authorized MV)
-  ├─ Row predicates by user/group → Row access policies (± view)
-  └─ Column hide/mask → Policy tags (± authorized view)
-
-Performance / cost on repeated query?
-  ├─ Flexible SQL, rare → Logical view
-  ├─ Same aggregates constantly → Incremental MV (+ BI Engine if dashboards)
-  ├─ Complex SQL, staleness OK → Non-incremental MV or scheduled query
-  └─ Scan pruning only → Partition + cluster base tables
+raw_sales  ← the VIEW may read this
+    ↑
+shared_views  ← ANALYSTS may read this
 ```
 
----
+The view has permission to read the raw data. The person does not. **If you give analysts access to `raw_sales`, the protection is gone.**
 
-## 7. Exam traps (from your mocks + official edge cases)
+### Other ways to hide data
 
-| Prompt smell | Correct instinct |
-|--------------|------------------|
-| “Analysts see only non-PII columns” | Authorized view (or policy tags); **revoke** raw `dataViewer` |
-| “Partner needs many current+future views” | Authorized **dataset**, same region |
-| “Dashboard slow / expensive” | Materialized views ± BI Engine ± partition filter |
-| “Need window functions in an MV” | Non-incremental MV **or** MV aggregates + logical view on top |
-| “Standard edition + create MV” | Not supported — need Enterprise+ or on-demand |
-| “Export the view with TableDataList” | Not supported for views |
-| “Put authorized view in another region” | Same region required |
-| “Grant dataViewer on source so the view works” | Wrong — authorize the **view**, not the user on source |
+| Method | Hides | Good for |
+|---|---|---|
+| Authorized view | Whatever the SQL leaves out | A clean version for a group |
+| Row access policy | Rows | "Each manager sees only their region" |
+| Policy tags | Columns | Sensitive columns in many tables |
+| Separate table | Everything | The strictest separation, the least flexible |
 
----
+## 4. Authorized dataset
 
-## 8. Quick checklist
+You authorize a whole dataset of views. Every view in it, **now and in the future**, can read the source.
+
+**Pick it when:** you have many views, or partners keep asking for new ones.
+
+**Be careful:** anyone who can create a view in that dataset can expose the source data. If you need strict control, authorize views one by one.
+
+**Example answer:** create `partner_views` in the same region → authorize that dataset on the source → give partners `dataViewer` on `partner_views` and permission to run jobs in their own project → give them nothing on the source.
+
+## 5. Which one? Decide quickly
+
+```
+Who may see it?
+  Other companies, with a catalog   → Analytics Hub (new name: BigQuery sharing)
+  Many views                        → Authorized dataset
+  One or a few views                → Authorized view
+  Only some rows                    → Row access policy
+  Only some columns                 → Policy tags (or authorized view)
+
+How to make it faster or cheaper?
+  Same totals again and again       → Materialized view (+ BI Engine for dashboards)
+  Complicated SQL, may be a bit old → Non-incremental MV or scheduled query
+  Only certain dates needed         → Partition and cluster
+  Rarely used                       → Logical view is fine
+```
+
+## 6. Exam traps
+
+| The question says | Answer |
+|---|---|
+| "Analysts see only non-personal columns" | Authorized view or policy tags, and **remove** raw access |
+| "Partner needs many current and future views" | Authorized **dataset**, same region |
+| "Dashboard is slow and expensive" | Materialized view, BI Engine, partition filter |
+| "Window functions in a materialized view" | Non-incremental MV, or an MV with a logical view on top |
+| "Standard edition, create an MV" | Not possible |
+| "Read a view with TableDataList" | Not possible for views |
+| "Put the authorized view in another region" | No, same region |
+| "Give users access to the source so the view works" | Wrong. Authorize the **view**, not the user |
+
+## 7. Fine print (read only if you have time)
+
+**Logical views**
+
+- Read only. You cannot insert, update or delete through a view.
+- Views inside views: you can create up to 16 levels, but query only 15.
+- The SQL can have up to 256K characters.
+- No query parameters, temporary functions or temporary tables inside the view.
+- You cannot query a view as part of a wildcard table query.
+- If source columns change later, the listed schema of the view does not update by itself.
+- GoogleSQL queries cannot use a view written in legacy SQL.
+- Table names inside the view must include the dataset name.
+
+**Materialized views**
+
+- GoogleSQL only. No system variables, and no descriptions on single columns.
+- You cannot build an MV on top of another MV.
+- You cannot change its SQL. Delete it and create it again.
+- You cannot insert, copy, export or load data directly in an MV.
+- Incremental MVs: no window functions, no self-joins, no RIGHT or FULL OUTER joins. LEFT OUTER and UNION ALL have extra rules. You cannot filter or join on a calculated total inside the MV.
+- The source cannot be `INFORMATION_SCHEMA`, a normal external table, a wildcard table or a snapshot. BigLake tables with metadata cache are the main exception. Support for logical views as a source is limited.
+- If you delete the source table, create both the table and the MV again.
+- Up to 100 MVs per source table in one project, 500 in the organization.
+- One refresh can run for at most 12 hours.
+
+**Authorized views and datasets**
+
+- One dataset can list up to **2,500** authorized resources (views, datasets and functions together).
+- A deleted authorized view can stay in the list for about 24 hours and still counts.
+- You cannot create an authorized view on a secondary replica.
+
+## Quick recap
+
+Logical = recipe. Materialized = prepared meal. Authorized view = shop window. Authorized dataset = many shop windows. Never give users the raw dataset.
+
+## Quick checklist
 
 - [ ] Logical = virtual, full SQL, pay per scan every time  
 - [ ] MV = stored, limited (incremental) SQL, refresh+storage cost, smart tuning  
@@ -288,7 +171,6 @@ Performance / cost on repeated query?
 - [ ] MV editions: Standard cannot create/refresh  
 - [ ] Don’t confuse with Analytics Hub / DLP / policy tags  
 
----
 
 ## References (official)
 

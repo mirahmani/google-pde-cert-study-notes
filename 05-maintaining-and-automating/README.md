@@ -1,15 +1,19 @@
-# Section 5 — Maintaining and automating data workloads (~18%)
+# Section 5: Maintaining and automating data workloads (~18%)
 
-## Tonight skim — high-yield (2026)
+## In plain English
 
-Ops questions: **cost vs capacity**, Composer DAGs, **BQ Editions/reservations**, Monitoring/Logging, failover/restarts.
+Everything is built. Now keep it running: at a fair price, without manual work, and ready for problems.
 
-## Subsections
+## What is inside
 
-| File | Topic |
+| File | The simple question it answers |
 |------|--------|
-| [5.1-optimizing-resources.md](5.1-optimizing-resources.md) | Cost vs capacity; Dataproc persistent vs job clusters |
-| [5.2-automation-and-repeatability.md](5.2-automation-and-repeatability.md) | Composer DAGs, scheduling |
-| [5.3-organizing-workloads.md](5.3-organizing-workloads.md) | BigQuery Editions/reservations; interactive vs batch |
-| [5.4-monitoring-and-troubleshooting.md](5.4-monitoring-and-troubleshooting.md) | Monitoring, Logging, BQ admin, quotas/billing |
-| [5.5-fault-tolerance.md](5.5-fault-tolerance.md) | Restarts, multi-region, corruption, failover |
+| [5.1 Optimizing resources](5.1-optimizing-resources.md) | How do we avoid paying too much? |
+| [5.2 Automation and repeatability](5.2-automation-and-repeatability.md) | How does it run by itself, and run again safely? |
+| [5.3 Organizing workloads](5.3-organizing-workloads.md) | How do teams share BigQuery fairly? |
+| [5.4 Monitoring and troubleshooting](5.4-monitoring-and-troubleshooting.md) | How do we notice and find problems? |
+| [5.5 Fault tolerance](5.5-fault-tolerance.md) | What if something breaks? |
+
+## Quick recap
+
+Temporary clusters save money · tasks must be safe to run twice · separate reservations for separate teams · replication is not a backup.

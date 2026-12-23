@@ -1,247 +1,153 @@
 # Cloud Storage
 
-## Tonight skim — high-yield (2026)
+**Exam sections:** Store and lake (3), Migrations (1.4), Maintain (5)
 
-- Lake landing zone; Dataproc data; BQ export/import; Transfer Appliance destination.
-- **Transfer Appliance** when huge + poor/no Internet.
-- Storage Transfer Service for online/cloud-to-cloud.
-- Lifecycle to colder classes for cost. Access cue: Standard = frequent; Nearline ≈ monthly; Coldline ≈ quarterly; Archive ≈ yearly or rarer.
-- Uniform bucket-level access + IAM; CMEK optional.
-- Notifications → Pub/Sub for event-driven file processing.
-- **Retention policy** blocks delete/replace until age is met. Object Versioning keeps old generations; it does not freeze deletion.
-- Write-once + yearly audit → write **Archive** directly. Autoclass is for mixed or unknown access.
-- Autoclass default terminal class is **Nearline**. Set terminal class to **Archive** when deeper savings and higher retrieval cost are acceptable.
-- Autoclass + lifecycle `SetStorageClass` (or `matchesStorageClass`) is invalid.
-- Two `SetStorageClass` rules with the same condition: Cloud Storage applies the class with the **lowest at-rest storage price**.
-- Before enabling uniform bucket-level access on a legacy bucket, check **`storage.googleapis.com/authz/acl_operations_count`**.
+## In plain English
 
-**Exam sections:** Store/lake (3), Migrations (1.4), Maintain (5)
+Cloud Storage is a **hard drive in the cloud** with no size limit you need to plan for. Files are called **objects** and folders at the top level are called **buckets**.
 
-## Role
+It is used for data lakes, backups, Dataproc data, and moving files in and out of BigQuery.
 
-Object store for lakes, exports/imports, Dataproc data, Transfer Appliance landing, BQ external tables.
+Most questions are about four things: **which class** (cost), **automatic rules** (lifecycle), **who has access**, and **protection from deletion**.
 
-## Transfers
+## 1. Storage classes: how often do you open the file?
 
-| Constraint | Tool |
-|------------|------|
-| Huge volume + no/poor Internet | **Transfer Appliance** |
-| Online cloud-to-cloud / URL / GCS | Storage Transfer Service |
-| gsutil / gcloud for smaller online copies | OK when network allows |
+Think about where you keep things at home. Daily clothes are in the closet. Winter clothes are in the attic. The attic is cheaper space, but going up there costs effort.
 
-## Storage classes
+**Colder class = cheaper to keep, more expensive to read.**
 
-Storage class is object metadata. It sets **at-rest price**, **retrieval fees**, **operation rates**, **availability**, and a **minimum storage duration**. Objects inherit the bucket default class unless you set a class at upload. Changing the bucket default class later leaves existing objects unchanged. Billing follows each object’s current class.
+| Class | How often you read it | Minimum time | Reading fee per GiB | Storing, from (per GiB per month) |
+|---|---|---|---|---|
+| **Standard** | Often | None | $0 | $0.02 |
+| **Nearline** | About once a month | 30 days | $0.01 | $0.01 |
+| **Coldline** | About once every 3 months | 90 days | $0.02 | $0.004 |
+| **Archive** | Less than once a year | 365 days | $0.05 | $0.0012 |
 
-All four main classes are online. Reads come back in milliseconds. Colder classes trade a lower monthly storage bill for retrieval fees, a minimum duration, and slightly lower availability. Google’s storage-class docs (updated 2026-12-14) put typical monthly availability at:
+Prices depend on location. For the exam, remember the **order**, not the numbers.
 
-| Location | Standard | Nearline / Coldline / Archive |
-|----------|----------|-------------------------------|
-| Multi-region / dual-region | >99.99% | 99.95% |
-| Region | 99.99% | 99.9% |
+- **Minimum time:** if you delete an Archive file after 10 days, you still pay for 365.
+- **All classes open in milliseconds**, even Archive. There is no waiting for hours.
+- All classes are equally safe (99.999999999% durability). Colder classes have slightly lower availability.
+- Changing a bucket's default class does not change files that are already there.
+- You pay the reading fee only for the bytes you read.
+- **Rapid** is a special class for very fast AI and analytics work. Just know the name.
 
-Durability is the same across classes: 99.999999999% annual durability. Location type (region vs dual-region vs multi-region) is a separate choice from storage class.
+### Examples
 
-### How the cost tradeoff works
+| Situation | Class |
+|---|---|
+| Files used by pipelines every day | Standard |
+| Backup opened once a month | Nearline |
+| Report opened every quarter | Coldline |
+| Records kept for 7 years, one audit per year | **Archive, from day one** |
+| We do not know how often it is used | **Autoclass** |
 
-Colder class → cheaper to keep, more expensive to read.
+**Trap:** a **yearly** audit means Archive. Coldline is for every quarter.
 
-Google Cloud Storage product page “starting at” at-rest rates (USD / GiB-month; exact price depends on location):
+## 2. Lifecycle: automatic rules
 
-| Class | Starting at-rest rate |
-|-------|------------------------|
-| Standard | $0.02 |
-| Nearline | $0.01 |
-| Coldline | $0.004 |
-| Archive | $0.0012 |
+You write a rule once: "after 30 days move to Nearline, after 365 days delete". Google does the rest. A longer explanation is in **My notes** below.
 
-Retrieval fees on the official pricing page (USD / GiB read, copied, moved, or rewritten):
+- **SetStorageClass** = move to a colder class. You can skip steps, such as Standard → Archive. There is no reading fee or early deletion fee for this move.
+- **Delete** = remove the file. If the file is younger than its minimum time, you still pay for the rest.
+- **AbortIncompleteMultipartUpload** = clean up uploads that never finished.
+- A rule works only when **all** its conditions are true.
+- Rules do not run at an exact second. A change can take up to 24 hours.
+- `matchesPrefix` and `matchesSuffix` compare exact text. `*` is not a wildcard.
+- With millions of tiny files, moving them can cost more than you save. Use `sizeAboveBytes` to skip small files.
 
-| Class | Retrieval fee |
-|-------|----------------|
-| Standard | $0 |
-| Nearline | $0.01 |
-| Coldline | $0.02 |
-| Archive | $0.05 |
+**If two rules match at the same time:**
 
-Retrieval is charged on the bytes actually read. Reading 8 MB of a 100 MB Nearline object bills retrieval on 8 MB. Autoclass-enabled buckets skip retrieval fees except as part of Autoclass enablement.
+1. **Delete** wins over moving.
+2. Between two moves, the class with the **cheapest storage** wins. Nearline and Coldline both at 30 days → **Coldline**. The order of the rules does not matter.
 
-**Minimum storage duration** is the other cost rule. You can delete or rewrite a Nearline / Coldline / Archive object early, and you still pay at-rest charges as if it had lived for the full minimum. Lifecycle `Delete` before that minimum also incurs early-deletion charges.
+## 3. Autoclass: let Google choose
 
-`SetStorageClass` via lifecycle is cheaper than rewriting the object: the class change itself has no retrieval fee and no early-deletion fee. Time already spent in the old class counts toward the new class’s minimum duration. Google’s lifecycle example: a Nearline object is moved to Coldline after 20 days by lifecycle, then deleted 60 days later. Total age is 80 days against Coldline’s 90-day minimum, so early deletion is 10 days. A rewrite to Coldline would have charged Nearline retrieval plus early deletion on those first 20 days.
+Autoclass watches each file. Not used → it moves to a colder class. Used again → back to Standard.
 
-### Standard
+- New files always start in **Standard**, even if you ask for another class.
+- Files smaller than 128 KiB stay in Standard.
+- After 30 days without use → Nearline. By default it **stops there**.
+- If you set the last class (**terminal storage class**) to **Archive**: 90 days → Coldline, 365 days → Archive.
+- There is a management fee, but no reading or early deletion fees in normal use. Switching it on has its own charge.
+- When you switch it on for an existing bucket, files first move to Standard.
 
-- **Use when:** frequent reads/writes, or data kept only a short time.
-- **Examples:** active lake landing files, Dataflow temp/output that jobs reread, website or app assets, objects that analytics queries every day.
-- **Min duration:** none. **Retrieval fee:** none.
-- Highest at-rest price of the four main classes. Highest availability.
-- Default class if you create a bucket and skip the class setting.
+**Pick Autoclass** when use is mixed or unknown. **Do not pick it** when you already know the pattern, such as "write once, read once a year".
 
-### Nearline
+**Trap:** Autoclass cannot be used together with lifecycle rules that use `SetStorageClass` or `matchesStorageClass`. To save more on an Autoclass bucket, change the terminal class to **Archive**.
 
-- **Use when:** you plan to read or modify the data about **once a month or less**.
-- **Examples:** monthly analysis dumps, backups you restore rarely, long-tail media, files you keep adding and scan once a month.
-- **Min duration:** 30 days. **Retrieval fee:** yes.
-- Cheaper at rest than Standard. Slightly lower availability.
-- Google’s docs: if access is rarer than once a quarter, Coldline or Archive is more cost-effective.
+## 4. Protecting files from deletion
 
-### Coldline
+Three features sound similar. They are not the same.
 
-- **Use when:** you plan to read or modify the data **at most once a quarter**.
-- **Examples:** quarterly reports, disaster-recovery copies you hope not to touch, data kept mainly for infrequent audit.
-- **Min duration:** 90 days. **Retrieval fee:** higher than Nearline.
-- Cheaper at rest than Nearline. Same typical availability as Nearline/Archive.
-- Google’s docs: if the data exists entirely for backup or archive, Archive is more cost-effective.
-- Practice trap: Coldline is the quarterly class. A **yearly** audit is an Archive pattern.
+| Feature | What it says | Like |
+|---|---|---|
+| **Retention policy** | "Nobody may delete this for 7 years" | A time-locked safe |
+| **Object Versioning** | "Keep the old copy when a file is changed or deleted" | Version history in a document |
+| **Soft delete** | "Deleted files can be restored for a while" (7 days by default) | The recycle bin |
 
-### Archive
+- **Law says files must not be deleted** → **retention policy**. Versioning is not enough, because someone with permission can still delete.
+- **Bucket Lock** makes the retention policy permanent. After that you can make it longer, but never shorter, and you can never remove it.
+- Deleting too early gives the error `403 retentionPolicyNotMet`.
+- A retention policy also protects files that were already in the bucket.
+- **"Keep 7 years, then delete automatically"** → retention policy + lifecycle **Delete**. The delete waits until the retention time is over.
+- Google recommends **soft delete** over versioning for protection from accidental deletion. Use versioning when you need to read old versions.
 
-- **Use when:** you plan to access the data **less than once a year**, including legal/regulatory archives and DR copies where you still need fast restore if you do read it.
-- **Examples:** 7-year transaction records opened for an annual audit, cold compliance archives.
-- **Min duration:** 365 days. **Retrieval fee:** highest of the four.
-- Lowest at-rest price. Archive is still online; restore does not wait hours or days the way some other clouds’ coldest tiers do.
-- A 7-year retain-then-delete rule is longer than the 365-day minimum, so a lifecycle Delete at year 7 does not trigger Archive early-deletion charges.
+## 5. Who has access?
 
-### Rapid (know it exists)
+Cloud Storage has two systems:
 
-Rapid is a zonal, high-throughput class for I/O-heavy AI/ML and analytics next to compute. It is only for Rapid Buckets. PDE lake/cost questions still center on Standard / Nearline / Coldline / Archive.
+- **IAM:** rules for the whole bucket. Simple and recommended.
+- **ACLs:** old rules for single files. Easy to lose track of.
 
-### Exam picker
+A person gets in if **either** system allows it.
 
-| Cue in the question | Class |
-|---------------------|--------|
-| Daily pipelines, frequent analytics, hot serving | **Standard** |
-| About once a month | **Nearline** |
-| About once a quarter | **Coldline** |
-| Once a year or less; legal archive; lowest at-rest cost | **Archive** |
-| Mixed or unknown access across many objects | **Autoclass** (see Autoclass section) |
-| Known write-once + yearly read | Write **Archive** on day one |
+**Uniform bucket-level access (UBLA)** switches ACLs off, so only IAM counts.
 
-Starting in Standard and transitioning later is correct when early life is hot (ingest, transform, first analytics) and later life is cold. It is wasteful when the object is cold from the first write.
+**Before you switch it on for an old bucket:** check whether somebody still depends on ACLs. Otherwise they lose access **immediately**.
 
-Lifecycle path when access cools over time: **Standard → Nearline → Coldline → Archive**. You can skip steps (Standard → Archive is a valid `SetStorageClass` transition).
+- Look at this metric in Cloud Monitoring: `storage.googleapis.com/authz/acl_operations_count`
+- The value to check is `OBJECT_ACCESS_REQUIRED_OBJECT_ACL`. If it is **0**, nobody needed ACLs in that period. If it is higher, give those users IAM access first.
+- It looks back up to 24 months.
+- **Audit logs** and a list of ACLs do not answer this question. They do not show who really depends on ACLs.
+- You can switch UBLA off again only if it has been on for **less than 90 days**.
+- If some files need stricter access, put them in a separate bucket.
 
-If a Delete rule removes Nearline / Coldline / Archive objects before the minimum duration, **early deletion charges** apply. A 7-year Archive lifecycle delete is well past the 365-day minimum.
+## 6. Moving files in
 
-## Retention policy and Bucket Lock
+| Situation | Tool |
+|---|---|
+| Very large, slow or no internet | **Transfer Appliance** |
+| Online, from another cloud, URL or bucket | **Storage Transfer Service** |
+| A small number of files | `gcloud storage` command |
 
-A **bucket retention policy** sets a minimum age. Until an object reaches that age, delete and replace fail with `403 retentionPolicyNotMet`.
+## 7. Start something when a file arrives
 
-- Applies to objects already in the bucket and to new objects.
-- Unlocked policy: you can increase, decrease, or remove it.
-- **Bucket Lock** permanently locks the policy. After lock you cannot remove it or shorten the period. You can still increase it. Locking is irreversible.
-- Lifecycle `Delete` waits until the object has met the retention period (and any object hold). After that, Cloud Storage deletes the object if the Delete rule still matches.
-- Object Versioning: a live version can still become noncurrent during retention. Retention still protects versions that have not reached the period.
-- Retention periods are stored in seconds. Console/CLI “year” conversions use 365.25 days. Practice items often use `2555` days as 7 × 365.
+Cloud Storage can send a message to **Pub/Sub**, or an event through **Eventarc**, when something happens to a file.
 
-**Exam picker:** “must be retained for exactly N years and cannot be deleted before then, then must be deleted automatically” → **retention policy of N years** + **lifecycle Delete after N years**. If the item also says the policy itself must be immutable, lock the policy.
+| Event | When |
+|---|---|
+| `finalized` | A new file, or a new version, is ready |
+| `archived` | The current version became an old version (versioning is on) |
+| `deleted` | The file was soft-deleted |
+| `metadataUpdated` | Only the file's information changed |
 
-## Object Versioning
+"Tell me when a file is replaced or deleted and its old version is kept" → **`archived`**. The name has nothing to do with the Archive class.
 
-Versioning keeps a noncurrent generation when a live object is overwritten or deleted (unless you delete by generation number). Noncurrent versions stay readable until you delete them by generation or with a lifecycle rule.
+## 8. Worked example
 
-Versioning is the recovery and history feature. A caller with delete permission can still remove the live object; the old generation becomes noncurrent, and a generation-specific delete can still remove it. Compliance wording that says records **cannot be deleted** before year N is a **retention policy** requirement.
+> Records must be kept for exactly 7 years, nobody may delete them earlier, they must then be deleted automatically, and they are opened once a year.
 
-Google currently recommends **soft delete** (default 7 days) over Object Versioning when the goal is protection from accidental or malicious permanent deletion. Versioning is the better fit when you need to read prior generations or keep a fixed number of versions with lifecycle rules.
+1. Nobody may delete → **retention policy** of 7 years. Lock it if the rule itself must not change.
+2. Delete automatically → lifecycle **Delete** after 7 years.
+3. Opened once a year → **Archive** from the first day.
+4. We know the pattern → **no Autoclass**.
 
-## Lifecycle
+**Versioning + Coldline is the wrong answer:** versioning does not stop deletion, and Coldline is for quarterly use.
 
-A bucket lifecycle config is a set of rules. Each rule has one action (`Delete`, `SetStorageClass`, or `AbortIncompleteMultipartUpload`) and one or more conditions (`age`, `matchesStorageClass`, `matchesPrefix`, `isLive`, `numNewerVersions`, and others). An object must match **all** conditions in a rule.
+## Quick recap
 
-Useful conditions for the exam:
-- `age`: days since object creation.
-- `matchesStorageClass`: only objects currently in that class.
-- `matchesPrefix` / `matchesSuffix`: exact prefix or suffix. `*` and `?` are literal characters.
-- Versioning cleanup: `isLive: false`, `daysSinceNoncurrentTime`, `numNewerVersions`.
-
-`SetStorageClass` can move objects colder (Standard → Nearline → Coldline → Archive). Each transition is a Class A operation. For millions of tiny objects, that operation cost can exceed the storage savings; `sizeAboveBytes` excludes small objects.
-
-Configuration changes can take up to 24 hours. Large buckets can take longer for actions to finish. Do not design an app that needs a lifecycle delete to happen at an exact second.
-
-### When two rules match at the same time
-
-Cloud Storage performs **one** action.
-
-1. `Delete` wins over `SetStorageClass`.
-2. If two `SetStorageClass` rules match, the class with the **lowest at-rest storage price** wins.
-
-Example from the practice item: one rule sets Nearline at 30 days, another sets Coldline at 30 days, same conditions → objects go to **Coldline**. Rule order in the config does not decide the winner. Conflicting rules are valid; the save does not fail.
-
-## Autoclass
-
-Autoclass moves objects colder when they are unused and back to Standard when object **data** is read. Metadata reads do not promote an object.
-
-Behavior to memorize:
-- New objects start in **Standard**, even if the upload asks for another class.
-- Objects smaller than **128 KiB** stay in Standard.
-- Unused ≥ 30 days → Nearline.
-- Default **terminal storage class = Nearline**. Objects stay there until accessed.
-- Optional terminal class = **Archive**. Then unused 90 days → Coldline, unused 365 days → Archive.
-- Autoclass has a management fee and an enablement charge. Retrieval and early-deletion fees are waived except as part of enablement.
-- Enable on an existing bucket: objects (except soft-deleted ones) move to Standard; allow up to a day for the change.
-
-**When Autoclass is the right exam answer:** access frequency varies across objects, or the pattern is unknown.
-
-**When a fixed class + lifecycle is the right exam answer:** you already know the pattern. Example: write-once regulatory files, yearly audit. Autoclass would keep new writes in Standard, add a management fee, and is documented as a poor fit when most data already matches one class.
-
-### Autoclass restriction (practice miss)
-
-A bucket cannot have Autoclass enabled together with either:
-- a lifecycle rule that uses `SetStorageClass`, or
-- a lifecycle rule that uses `matchesStorageClass`.
-
-A request that would create that combination fails. To get Archive-level savings on an Autoclass bucket, change the Autoclass **terminal storage class** from Nearline to Archive.
-
-## Uniform bucket-level access and ACLs
-
-Cloud Storage has two permission systems: **IAM** (Google Cloud-wide, bucket/project scope) and **ACLs** (Cloud Storage only, can be per object). Access succeeds if either system allows it.
-
-**Uniform bucket-level access (UBLA)** turns ACLs off. After that, only IAM grants access to the bucket and its objects. UBLA is required for managed folders, hierarchical namespace, bucket IAM Conditions, and Workforce/Workload Identity Federation access.
-
-Migration trap:
-- Enabling UBLA on an existing bucket **immediately** revokes access that exists only through object ACLs.
-- You can disable UBLA only if it has been on for **fewer than 90 consecutive days** (and a few other conditions). Enabling it “to test,” then turning it off before day 90, still breaks ACL-only workflows on day one.
-- Check **usage** before you enable UBLA. Exporting ACLs shows configuration. It does not show which principals actually depend on ACLs.
-
-Monitoring metric:
-
-`storage.googleapis.com/authz/acl_operations_count`
-
-This counts ACL operations that UBLA would disable, by operation type and bucket, for the past **24 months**. The operation to watch is `OBJECT_ACCESS_REQUIRED_OBJECT_ACL`:
-- `0` → no object access in that window needed object ACLs.
-- `> 0` → some access needed object ACLs. Grant equivalent IAM first.
-
-Cloud Audit Logs record data-access events. They do not tell you whether the allow decision came from an ACL or from IAM, so they are the wrong primary check for this migration.
-
-If some objects must stay more tightly scoped than others, split them into separate buckets before you rely on bucket-level IAM. IAM on a bucket applies to every object in that bucket.
-
-## Event-driven GCS (short)
-
-Existing skim line: notifications → Pub/Sub. Eventarc direct Cloud Storage events:
-
-| Event | When it fires |
-|-------|----------------|
-| `google.cloud.storage.object.v1.finalized` | New object created, or overwrite creates a new generation |
-| `google.cloud.storage.object.v1.archived` | Live version becomes noncurrent (overwrite or delete) on a versioned bucket |
-| `google.cloud.storage.object.v1.deleted` | Object is soft-deleted |
-| `google.cloud.storage.object.v1.metadataUpdated` | Metadata on an existing object changes |
-
-Track “this file was overwritten or deleted and the previous live version became noncurrent” → **`archived`**.
-
-## Exam traps (from this practice sitting)
-
-- 7-year immutable retain, then auto-delete, yearly audit → retention policy + Archive + lifecycle Delete. Versioning + Coldline does not meet mandatory retention, and Coldline is aimed at quarterly access.
-- Autoclass bucket, deeper savings OK, higher latency OK → set terminal storage class to Archive. A lifecycle `SetStorageClass` rule cannot be added while Autoclass is on.
-- Two `SetStorageClass` rules, same age → lowest at-rest class (Coldline over Nearline).
-- Identify live ACL dependence before UBLA → Monitoring `acl_operations_count`. Audit Logs, ACL dumps, and “enable UBLA for 89 days” do not answer that check.
-
-Worked pattern for Q8-style items:
-
-1. Retention requirement → retention policy (lock it if the policy must be immutable).
-2. Auto-delete after the same period → lifecycle `Delete` with `age` equal to that period. Retention still blocks Delete until the period is met.
-3. Access about once a year, cost-sensitive → Archive at write time.
-4. Known, stable access pattern → skip Autoclass.
+Month = Nearline. Quarter = Coldline. Year = Archive. Unknown = Autoclass. Must not delete = retention policy. Delete later = lifecycle. Check ACL use before UBLA.
 
 ## Checklist from mocks
 

@@ -1,24 +1,31 @@
-# Section 2 — Ingesting and processing the data (~25%)
+# Section 2: Ingesting and processing the data (~25%)
 
-## Tonight skim — high-yield (2026)
+## In plain English
 
-**Default streaming answer:** Pub/Sub → Dataflow (windows/watermarks/lateness) → BigQuery.
+This is the largest section. It is about bringing data in and cleaning it. If you remember one thing, remember this line:
 
-**Tool picker:** Dataflow = managed Beam stream+batch · Dataproc = Spark/Hadoop migrate · Data Fusion = GUI · Composer = complex DAGs · Scheduler = simple cron · Workflows = light API orchestration.
+**Pub/Sub (receive) → Dataflow (clean and group) → BigQuery (store and analyze)**
 
-Largest exam section. Classic pattern to know cold:
+## What is inside
 
-**Pub/Sub (ingest/buffer) → Dataflow/Beam (transform) → BigQuery (warehouse)**
-
-## Subsections
-
-| File | Topic |
+| File | The simple question it answers |
 |------|--------|
-| [2.1-planning-pipelines.md](2.1-planning-pipelines.md) | Sources/sinks, orchestration logic, networking, encryption |
-| [2.2-building-pipelines.md](2.2-building-pipelines.md) | Batch vs streaming, service choice, cleansing, AI enrichment |
-| [2.3-deploying-operationalizing.md](2.3-deploying-operationalizing.md) | Composer, Workflows, CI/CD |
+| [2.1 Planning pipelines](2.1-planning-pipelines.md) | Where does data come from, and where does it go? |
+| [2.2 Building pipelines](2.2-building-pipelines.md) | How do we clean and group it? |
+| [2.3 Deploying and operationalizing](2.3-deploying-operationalizing.md) | How does it run by itself, safely? |
 
-## Related product deep dives
+## Quick recap
+
+| Tool | In one line |
+|---|---|
+| Dataflow | New pipelines, streaming and batch |
+| Dataproc | Existing Spark and Hadoop |
+| Data Fusion | Drag and drop |
+| Scheduler | Alarm clock |
+| Workflows | Short to-do list |
+| Composer | Project manager for many tasks |
+
+## Related product notes
 
 - [Pub/Sub](../products/pubsub.md)
 - [Dataflow / Beam](../products/dataflow-beam.md)

@@ -1,28 +1,49 @@
 # Dataproc
 
-## Tonight skim — high-yield (2026)
-
-- Lift **Spark/Hadoop/Hive** jobs; put data on **GCS** (HDFS on GCS connector patterns).
-- Ephemeral clusters for batch jobs; persistent if always-on.
-- BigQuery connector for Spark↔BQ; clean temp GCS on failure.
-- If requirement is “SQL analytics warehouse,” answer is often **BigQuery**, not Dataproc.
-- Autoscale clusters; shut down idle job clusters to save cost.
-
 **Exam sections:** Ingest (2), Maintain (5.1)
 
-## Role
+> **New name (2026): Managed Service for Apache Spark.** It covers both the cluster version (old name: Dataproc) and the serverless version. The v4.2 exam guide still says **Dataproc**.
 
-Managed Hadoop/Spark. Best for migrating existing Spark/Hadoop workloads. Prefer **GCS** over HDFS for durable storage.
+## In plain English
+
+Many companies already have **Spark** or **Hadoop** jobs, tools for processing big data on a group of computers. Dataproc lets them run the same jobs on Google Cloud with few changes.
+
+**If the question says Spark, Hadoop or Hive, and "few code changes", think Dataproc.**
+
+| Word | Meaning |
+|---|---|
+| **Cluster** | A group of computers working together |
+| **HDFS** | Storage on the cluster's own disks. Gone when the cluster is deleted |
+| **Hive** | SQL for Hadoop |
+
+## The most important rule
+
+Store data in **Cloud Storage**, not HDFS. The cluster is only for computing. Then you can delete the cluster and keep the data.
+
+## Three ways to run it
+
+| Way | Pick it when |
+|---|---|
+| **Ephemeral cluster** | Jobs run sometimes. Create → run → delete. Saves money |
+| **Persistent cluster** | It is used all day, or nobody can wait for start-up |
+| **Serverless Spark** | You want to run Spark and not manage any cluster |
+
+Clusters can also **autoscale**: add workers when busy, remove them when quiet.
 
 ## Patterns
 
-| Scenario | Approach |
-|----------|----------|
-| Migrate ORC / Spark jobs | Dataproc + Cloud Storage |
-| Need SQL analytics warehouse | Prefer BigQuery (don’t force Dataproc if requirement is SQL BI) |
-| Read/write BigQuery | BigQuery connector (init action); may stage temp files in GCS — clean up on failure |
-| Occasional jobs | Ephemeral / job-scoped clusters |
-| Always-on Spark | Persistent cluster |
+| Situation | Answer |
+|---|---|
+| Move ORC files and Spark jobs to Google Cloud | Dataproc + Cloud Storage |
+| The real need is SQL reports | **BigQuery**, not Dataproc |
+| Spark must read or write BigQuery | Use the **Spark BigQuery connector** |
+| "Spark, but no cluster to manage" | **Serverless Spark** |
+
+**About the connector:** it is already installed on image version **2.1 and later**. Older material says to add it with an initialization action. It may leave temporary files in Cloud Storage when a job fails, so clean them up.
+
+## Quick recap
+
+Existing Spark or Hadoop → Dataproc. Data in Cloud Storage. Delete clusters you do not use.
 
 ## References
 
